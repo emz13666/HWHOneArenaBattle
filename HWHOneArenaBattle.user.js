@@ -2,7 +2,7 @@
 // @name         HWHOneArenaBattle
 // @name:ru      Авто-бой на арене
 // @namespace    HWHOneArenaBattle
-// @version      4.28
+// @version      4.29
 // @description  Conducts Arena/Grand Arena battles. Filter friendly clans. Saves battle history to IndexedDB with simProbability and auto-picks best attacker pack.
 // @description:ru Проводит бой на Арене/Гранд-Арене. Фильтр дружественных гильдий. Сохраняет историю боёв в IndexedDB с simProbability и автовыбирает лучшую пачку атаки.
 // @author       emz13666 with AI
@@ -764,7 +764,7 @@ function handleRefillError(e, kind) {
     return false;
 }
 
-function reportBattleResult(result, label, kind) {
+async function reportBattleResult(result, label, kind) {
     const isGrand = kind === 'grandArena';
     const battles = result?.battles || [];
     const appliedBanners = battles.map(b => b?.effects?.attackersBanner?.id).filter(Boolean);
@@ -786,8 +786,25 @@ function reportBattleResult(result, label, kind) {
         const mark = winFinal ? '✅' : '❌';
         console.log(LOG, `${mark} Гранд-Арена: ${winFinal ? 'ПОБЕДА' : 'ПОРАЖЕНИЕ'} ${score}${placeInfo ? `, ${placeInfo}` : ''}`);
         console.log(LOG, 'по боям:', battles.map(b => ({ order: b?.result?.battleOrder, win: b?.result?.win, stars: b?.result?.stars })));
-        if (winFinal) HWHFuncs.setProgress(`✅ Гранд-Арена: ПОБЕДА`, RESULT_DISPLAY_MS);
-        else HWHFuncs.setProgress(`❌ Гранд-Арена: ПОРАЖЕНИЕ`, RESULT_DISPLAY_MS);
+
+        if (winFinal) {
+            let displayPlace = placeInfo;
+            // Используем topGet для получения точного места, если его нет в результате боя
+            if (!displayPlace) {
+                try {
+                    const serverId = HWHFuncs.getUserInfo()?.serverId || 46;
+                    const topResp = await Caller.send({ name: 'topGet', args: { type: 'grand', extraId: 0, serverId } });
+                    const p = topResp?.place || topResp?.response?.place;
+                    if (p) displayPlace = `место: ${p}`;
+                } catch (e) {
+                    console.warn(LOG, 'Не удалось получить место из topGet', e);
+                }
+            }
+            const suffix = displayPlace ? ` (${displayPlace})` : '';
+            HWHFuncs.setProgress(`✅ Гранд-Арена: ПОБЕДА${suffix}`, RESULT_DISPLAY_MS);
+        } else {
+            HWHFuncs.setProgress(`❌ Гранд-Арена: ПОРАЖЕНИЕ`, RESULT_DISPLAY_MS);
+        }
         return;
     }
 
@@ -1850,7 +1867,7 @@ async function runArenaBattle() {
 
         await pruneOldBattlesIfNeeded();
         const resultShownAt = Date.now();
-        reportBattleResult(result, 'Арена', 'arena');
+        await reportBattleResult(result, 'Арена', 'arena');
 
         if (settings.saveHistory) {
             (async () => {
@@ -2014,7 +2031,7 @@ async function runGrandArenaBattle() {
 
         await pruneOldBattlesIfNeeded();
         const resultShownAt = Date.now();
-        reportBattleResult(result, 'Гранд-Арена', 'grandArena');
+        await reportBattleResult(result, 'Гранд-Арена', 'grandArena');
 
         if (settings.saveHistory) {
             (async () => {
